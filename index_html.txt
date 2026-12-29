@@ -1,0 +1,863 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Berita Run 3D - Teks Berita Kelas 7</title>
+    <!-- Tailwind CSS untuk antarmuka modern & responsif -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Three.js untuk animasi 3D -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+    <!-- Tone.js untuk efek suara sintesis -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Inter:wght@400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            font-family: 'Inter', sans-serif;
+            background-color: #0f172a;
+            touch-action: none; /* Mencegah scroll saat swipe di HP */
+            user-select: none;
+        }
+        .font-game {
+            font-family: 'Fredoka', sans-serif;
+        }
+        #game-canvas {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100vw;
+            height: 100vh;
+            z-index: 1;
+        }
+        .ui-layer {
+            position: fixed;
+            inset: 0;
+            z-index: 10;
+            pointer-events: none;
+        }
+        .pointer-events-auto {
+            pointer-events: auto;
+        }
+        /* Animasi tombol game */
+        .btn-game {
+            transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+            box-shadow: 0 6px 0 rgba(0,0,0,0.25);
+        }
+        .btn-game:active {
+            transform: translateY(4px);
+            box-shadow: 0 2px 0 rgba(0,0,0,0.25);
+        }
+        /* Animasi pop-in modal */
+        @keyframes popIn {
+            0% { transform: scale(0.85); opacity: 0; }
+            100% { transform: scale(1); opacity: 1; }
+        }
+        .animate-pop {
+            animation: popIn 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+        /* Pulse untuk hati */
+        @keyframes heartBeat {
+            0%, 100% { transform: scale(1); }
+            50% { transform: scale(1.2); }
+        }
+        .heart-active {
+            display: inline-block;
+            transition: all 0.3s ease;
+        }
+        .heart-lost {
+            opacity: 0.2;
+            filter: grayscale(100%);
+            transform: scale(0.8);
+        }
+    </style>
+</head>
+<body class="bg-slate-900 text-white">
+
+    <!-- Canvas 3D Three.js -->
+    <canvas id="game-canvas"></canvas>
+
+    <!-- Lapisan UI -->
+    <div class="ui-layer flex flex-col justify-between p-4 sm:p-6">
+        
+        <!-- HUD Atas (Skor, Progres Soal, Nyawa) -->
+        <div id="hud" class="hidden w-full max-w-4xl mx-auto flex justify-between items-start gap-2">
+            <!-- Skor & Progres -->
+            <div class="bg-slate-900/75 backdrop-blur-md border-2 border-amber-400/60 rounded-2xl px-4 py-2 sm:px-5 sm:py-3 shadow-xl flex items-center gap-4">
+                <div>
+                    <p class="text-[10px] sm:text-xs text-amber-300 font-bold uppercase tracking-wider">Nilai</p>
+                    <p id="score-display" class="font-game text-2xl sm:text-3xl font-bold text-white leading-none">0</p>
+                </div>
+                <div class="h-8 w-[2px] bg-white/20"></div>
+                <div>
+                    <p class="text-[10px] sm:text-xs text-sky-300 font-bold uppercase tracking-wider">Soal</p>
+                    <p id="question-progress" class="font-game text-xl sm:text-2xl font-bold text-white leading-none">0/5</p>
+                </div>
+            </div>
+
+            <!-- Indikator Jarak ke Kuis Berikutnya -->
+            <div class="hidden sm:flex flex-col items-center bg-slate-900/65 backdrop-blur-md border border-white/20 rounded-2xl px-4 py-2 w-48">
+                <p class="text-[10px] text-emerald-300 font-bold uppercase tracking-wider mb-1">Menuju Pos Berita</p>
+                <div class="w-full h-2.5 bg-slate-700 rounded-full overflow-hidden">
+                    <div id="quiz-progress-bar" class="h-full bg-gradient-to-r from-emerald-400 to-cyan-400 transition-all duration-100" style="width: 0%"></div>
+                </div>
+            </div>
+
+            <!-- Nyawa -->
+            <div class="bg-slate-900/75 backdrop-blur-md border-2 border-rose-400/60 rounded-2xl px-3 py-2 sm:px-4 sm:py-3 shadow-xl flex items-center gap-1 sm:gap-2">
+                <span id="heart-1" class="heart-active text-xl sm:text-2xl">❤️</span>
+                <span id="heart-2" class="heart-active text-xl sm:text-2xl">❤️</span>
+                <span id="heart-3" class="heart-active text-xl sm:text-2xl">❤️</span>
+            </div>
+        </div>
+
+        <!-- Layar Awal (Start Screen) -->
+        <div id="start-screen" class="pointer-events-auto my-auto mx-auto w-full max-w-md bg-slate-900/85 backdrop-blur-xl border-2 border-sky-400/50 rounded-3xl p-6 sm:p-8 text-center shadow-2xl animate-pop">
+            <div class="inline-block bg-gradient-to-r from-amber-400 to-orange-500 text-slate-950 font-bold text-xs uppercase tracking-widest px-3 py-1 rounded-full mb-3">
+                Bahasa Indonesia Kelas 7
+            </div>
+            <h1 class="font-game text-4xl sm:text-5xl font-bold bg-gradient-to-b from-white to-sky-200 bg-clip-text text-transparent mb-2">
+                BERITA RUN 3D
+            </h1>
+            <p class="text-slate-300 text-sm sm:text-base mb-6">
+                Berlarilah menyusuri kota, hindari rintangan, dan jawab <strong>5 pertanyaan Teks Berita</strong> untuk meraih nilai <strong>100</strong>!
+            </p>
+
+            <div class="grid grid-cols-3 gap-2 mb-6 text-xs text-slate-300 bg-slate-800/70 p-3 rounded-2xl border border-white/10">
+                <div class="flex flex-col items-center gap-1">
+                    <span class="bg-slate-700 px-2 py-1 rounded font-bold text-white">⬅️ ➡️</span>
+                    <span>Pindah Jalur</span>
+                </div>
+                <div class="flex flex-col items-center gap-1">
+                    <span class="bg-slate-700 px-2 py-1 rounded font-bold text-white">⬆️</span>
+                    <span>Lompat</span>
+                </div>
+                <div class="flex flex-col items-center gap-1">
+                    <span class="text-lg">❤️❤️❤️</span>
+                    <span>3 Nyawa</span>
+                </div>
+            </div>
+
+            <button id="btn-start" class="btn-game w-full bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-white font-game text-2xl font-bold py-4 rounded-2xl cursor-pointer">
+                MULAI LARI!
+            </button>
+        </div>
+
+        <!-- Modal Kuis Teks Berita -->
+        <div id="quiz-modal" class="hidden pointer-events-auto my-auto mx-auto w-full max-w-lg bg-slate-900/95 backdrop-blur-xl border-2 border-amber-400 rounded-3xl p-5 sm:p-7 shadow-2xl animate-pop">
+            <div class="flex justify-between items-center mb-3">
+                <span class="bg-amber-400/20 text-amber-300 border border-amber-400/40 font-bold text-xs px-3 py-1 rounded-full uppercase tracking-wider">
+                    📰 Pos Berita <span id="modal-q-num">1</span> / 5
+                </span>
+                <span class="text-xs text-slate-400 font-semibold">+20 Poin jika benar</span>
+            </div>
+
+            <h2 id="quiz-question" class="text-base sm:text-lg font-bold text-white leading-snug mb-5">
+                Pertanyaan akan muncul di sini...
+            </h2>
+
+            <div id="quiz-options" class="flex flex-col gap-2.5">
+                <!-- Pilihan jawaban dibuat lewat JS -->
+            </div>
+
+            <div id="quiz-feedback" class="hidden mt-4 p-3 rounded-xl text-sm font-semibold text-center"></div>
+        </div>
+
+        <!-- Layar Selesai (Menang / Kalah) -->
+        <div id="end-screen" class="hidden pointer-events-auto my-auto mx-auto w-full max-w-md bg-slate-900/90 backdrop-blur-xl border-2 border-white/20 rounded-3xl p-6 sm:p-8 text-center shadow-2xl animate-pop">
+            <div id="end-emoji" class="text-6xl mb-3">🏆</div>
+            <h2 id="end-title" class="font-game text-3xl sm:text-4xl font-bold text-white mb-2">Selamat!</h2>
+            <p id="end-subtitle" class="text-slate-300 text-sm sm:text-base mb-5">Kamu telah menyelesaikan tantangan Teks Berita!</p>
+
+            <div class="bg-slate-800/80 border border-white/10 rounded-2xl p-4 mb-6 flex justify-around">
+                <div>
+                    <p class="text-xs text-slate-400 uppercase font-bold">Nilai Akhir</p>
+                    <p id="end-score" class="font-game text-4xl font-bold text-amber-400">100</p>
+                </div>
+                <div class="w-[1px] bg-white/10"></div>
+                <div>
+                    <p class="text-xs text-slate-400 uppercase font-bold">Sisa Nyawa</p>
+                    <p id="end-lives" class="font-game text-4xl font-bold text-rose-400">3</p>
+                </div>
+            </div>
+
+            <button id="btn-restart" class="btn-game w-full bg-gradient-to-r from-sky-500 to-indigo-500 hover:from-sky-400 hover:to-indigo-400 text-white font-game text-xl font-bold py-3.5 rounded-2xl cursor-pointer">
+                MAIN LAGI
+            </button>
+        </div>
+
+        <!-- Tombol Kontrol Sentuh (Mobile) -->
+        <div id="mobile-controls" class="hidden pointer-events-auto w-full max-w-md mx-auto flex justify-between items-center pb-2 sm:hidden">
+            <button id="btn-left" class="w-16 h-16 rounded-2xl bg-slate-900/70 backdrop-blur border border-white/30 text-2xl active:scale-90 transition">⬅️</button>
+            <button id="btn-jump" class="w-20 h-16 rounded-2xl bg-amber-500/80 backdrop-blur border border-amber-300 text-2xl active:scale-90 transition font-bold">⬆️</button>
+            <button id="btn-right" class="w-16 h-16 rounded-2xl bg-slate-900/70 backdrop-blur border border-white/30 text-2xl active:scale-90 transition">➡️</button>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * BANK SOAL: Materi Teks Berita Bahasa Indonesia Kelas 7
+         * Total 5 soal, masing-masing bernilai 20 poin (Total = 100)
+         */
+        const quizBank = [
+            {
+                question: "Unsur teks berita yang digunakan untuk menanyakan alasan atau penyebab terjadinya suatu peristiwa adalah...",
+                options: [
+                    "Apa (What)",
+                    "Di mana (Where)",
+                    "Mengapa (Why)",
+                    "Bagaimana (How)"
+                ],
+                correct: 2,
+                explanation: "Benar! Unsur 'Mengapa (Why)' menjelaskan alasan atau latar belakang suatu peristiwa terjadi."
+            },
+            {
+                question: "Bagian struktur teks berita yang berisi inti atau pokok berita yang paling penting (biasanya menjawab 5W+1H) disebut...",
+                options: [
+                    "Judul berita (Headline)",
+                    "Teras berita (Lead)",
+                    "Tubuh berita (Body)",
+                    "Ekor berita (Tail)"
+                ],
+                correct: 1,
+                explanation: "Tepat sekali! Teras berita (Lead) memuat inti peristiwa di paragraf pertama."
+            },
+            {
+                question: "Berikut ini yang merupakan salah satu sifat utama teks berita yang baik adalah...",
+                options: [
+                    "Berisi opini pribadi penulis",
+                    "Mengandung unsur khayalan atau fiksi",
+                    "Faktual dan berdasarkan kenyataan",
+                    "Menggunakan bahasa yang berbelit-belit"
+                ],
+                correct: 2,
+                explanation: "Hebat! Teks berita harus bersifat faktual (nyata) dan aktual (terbaru)."
+            },
+            {
+                question: "\"Banjir melanda Desa Sukamaju sejak pukul 03.00 WIB dini hari.\" Kalimat tersebut memuat unsur berita...",
+                options: [
+                    "Siapa dan Mengapa",
+                    "Apa, Di mana, dan Kapan",
+                    "Bagaimana dan Kapan",
+                    "Di mana dan Siapa"
+                ],
+                correct: 1,
+                explanation: "Mantap! Banjir (Apa), Desa Sukamaju (Di mana), pukul 03.00 WIB (Kapan)."
+            },
+            {
+                question: "Dalam kaidah kebahasaan teks berita, kata kerja yang menggambarkan suatu peristiwa atau tindakan yang sedang terjadi (contoh: mengevakuasi, melanda) disebut...",
+                options: [
+                    "Konjungsi kronologis",
+                    "Verba pewarta",
+                    "Kata kerja aksi",
+                    "Kalimat langsung"
+                ],
+                correct: 2,
+                explanation: "Sempurna! Kata kerja aksi menunjukkan perbuatan atau peristiwa yang terjadi."
+            }
+        ];
+
+        // --- VARIABEL AUDIO (Tone.js) ---
+        let audioReady = false;
+        let synth;
+
+        function initAudio() {
+            if (audioReady) return;
+            Tone.start();
+            synth = new Tone.PolySynth(Tone.Synth).toDestination();
+            audioReady = true;
+        }
+
+        function playSound(type) {
+            if (!audioReady || !synth) return;
+            try {
+                if (type === 'jump') {
+                    synth.triggerAttackRelease("C4", "8n");
+                    synth.triggerAttackRelease("E4", "16n", "+0.05");
+                } else if (type === 'move') {
+                    synth.triggerAttackRelease("G3", "32n");
+                } else if (type === 'correct') {
+                    synth.triggerAttackRelease("C5", "8n");
+                    synth.triggerAttackRelease("E5", "8n", "+0.1");
+                    synth.triggerAttackRelease("G5", "4n", "+0.2");
+                } else if (type === 'wrong') {
+                    synth.triggerAttackRelease("A2", "8n");
+                    synth.triggerAttackRelease("F2", "4n", "+0.12");
+                } else if (type === 'hit') {
+                    synth.triggerAttackRelease("G2", "8n");
+                } else if (type === 'win') {
+                    synth.triggerAttackRelease(["C4", "E4", "G4"], "8n");
+                    synth.triggerAttackRelease(["E4", "G4", "C5"], "4n", "+0.2");
+                }
+            } catch (e) { /* Abaikan error audio di browser tertentu */ }
+        }
+
+        // --- VARIABEL STATE PERMAINAN ---
+        let gameState = 'START'; // START, PLAYING, QUIZ, GAMEOVER, WIN
+        let score = 0;
+        let lives = 3;
+        let currentQuestionIndex = 0;
+        let distanceToNextQuiz = 0;
+        const QUIZ_INTERVAL = 180; // Jarak tempuh sebelum memunculkan soal
+        let gameSpeed = 0.55;
+        let lane = 0; // -1 (kiri), 0 (tengah), 1 (kanan)
+        const LANE_WIDTH = 3.2;
+
+        // Variabel fisika pemain
+        let playerY = 0;
+        let velocityY = 0;
+        let isJumping = false;
+        const GRAVITY = -0.045;
+        const JUMP_POWER = 0.68;
+        let runCycle = 0;
+
+        // --- SETUP THREE.JS ---
+        const canvas = document.getElementById('game-canvas');
+        const scene = new THREE.Scene();
+        // Warna langit senja perkotaan yang cerah dan indah
+        scene.background = new THREE.Color(0x1e293b);
+        scene.fog = new THREE.FogExp2(0x1e293b, 0.015);
+
+        const camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 200);
+        camera.position.set(0, 6.2, 11);
+        camera.lookAt(0, 2, -5);
+
+        const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+        renderer.shadowMap.enabled = true;
+
+        // Pencahayaan Kota
+        const ambientLight = new THREE.AmbientLight(0xcbd5e1, 0.75);
+        scene.add(ambientLight);
+
+        const dirLight = new THREE.DirectionalLight(0xfef08a, 1.1);
+        dirLight.position.set(15, 30, 20);
+        dirLight.castShadow = true;
+        scene.add(dirLight);
+
+        const rimLight = new THREE.DirectionalLight(0x38bdf8, 0.6);
+        rimLight.position.set(-15, 10, -20);
+        scene.add(rimLight);
+
+        // --- PEMBUATAN LINGKUNGAN PERKOTAAN 3D ---
+        // Jalan Raya
+        const roadGeo = new THREE.PlaneGeometry(14, 240);
+        const roadMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.85 });
+        const road = new THREE.Mesh(roadGeo, roadMat);
+        road.rotation.x = -Math.PI / 2;
+        road.position.z = -80;
+        road.receiveShadow = true;
+        scene.add(road);
+
+        // Trotoar Kiri & Kanan
+        const sidewalkGeo = new THREE.BoxGeometry(4, 0.4, 240);
+        const sidewalkMat = new THREE.MeshStandardMaterial({ color: 0x64748b });
+        const leftSidewalk = new THREE.Mesh(sidewalkGeo, sidewalkMat);
+        leftSidewalk.position.set(-9, 0.2, -80);
+        scene.add(leftSidewalk);
+
+        const rightSidewalk = new THREE.Mesh(sidewalkGeo, sidewalkMat);
+        rightSidewalk.position.set(9, 0.2, -80);
+        scene.add(rightSidewalk);
+
+        // Garis Marka Jalan (bergerak)
+        const roadLines = [];
+        const lineGeo = new THREE.PlaneGeometry(0.22, 4);
+        const lineMat = new THREE.MeshBasicMaterial({ color: 0xf8fafc });
+        for (let z = -120; z < 20; z += 10) {
+            [-1.6, 1.6].forEach(x => {
+                const line = new THREE.Mesh(lineGeo, lineMat);
+                line.rotation.x = -Math.PI / 2;
+                line.position.set(x, 0.03, z);
+                scene.add(line);
+                roadLines.push(line);
+            });
+        }
+
+        // Gedung-gedung Kota & Lampu Jalan
+        const buildings = [];
+        const buildingColors = [0x475569, 0x3b82f6, 0x0f172a, 0x6366f1, 0x334155, 0x0ea5e9];
+        const windowMatOn = new THREE.MeshBasicMaterial({ color: 0xfef08a });
+
+        function createBuilding(side, zPos) {
+            const group = new THREE.Group();
+            const width = 5 + Math.random() * 4;
+            const height = 10 + Math.random() * 22;
+            const depth = 6 + Math.random() * 5;
+            const color = buildingColors[Math.floor(Math.random() * buildingColors.length)];
+
+            const bMesh = new THREE.Mesh(
+                new THREE.BoxGeometry(width, height, depth),
+                new THREE.MeshStandardMaterial({ color, roughness: 0.6 })
+            );
+            bMesh.position.y = height / 2;
+            group.add(bMesh);
+
+            // Jendela-jendela bercahaya
+            for (let y = 2.5; y < height - 2; y += 3) {
+                for (let wx = -width / 2 + 1.2; wx < width / 2 - 1; wx += 1.8) {
+                    if (Math.random() > 0.35) {
+                        const win = new THREE.Mesh(new THREE.PlaneGeometry(0.8, 1.2), windowMatOn);
+                        win.position.set(wx, y, side === -1 ? depth / 2 + 0.02 : depth / 2 + 0.02);
+                        // Jendela menghadap ke jalan
+                        win.rotation.y = side === -1 ? Math.PI / 2 : -Math.PI / 2;
+                        win.position.set(side === -1 ? width / 2 + 0.02 : -width / 2 - 0.02, y, (Math.random() - 0.5) * (depth - 2));
+                        group.add(win);
+                    }
+                }
+            }
+
+            // Posisi di kiri (-1) atau kanan (1)
+            const xPos = side * (12.5 + width / 2 + Math.random() * 2);
+            group.position.set(xPos, 0, zPos);
+            scene.add(group);
+            return group;
+        }
+
+        for (let z = -150; z < 20; z += 14) {
+            buildings.push(createBuilding(-1, z));
+            buildings.push(createBuilding(1, z));
+        }
+
+        // Lampu Jalan
+        const streetLights = [];
+        function createStreetLight(side, zPos) {
+            const group = new THREE.Group();
+            const pole = new THREE.Mesh(
+                new THREE.CylinderGeometry(0.1, 0.12, 5),
+                new THREE.MeshStandardMaterial({ color: 0x94a3b8 })
+            );
+            pole.position.y = 2.5;
+            group.add(pole);
+
+            const bulb = new THREE.Mesh(
+                new THREE.BoxGeometry(0.8, 0.2, 0.4),
+                new THREE.MeshBasicMaterial({ color: 0xfde047 })
+            );
+            bulb.position.set(side === -1 ? 0.5 : -0.5, 5, 0);
+            group.add(bulb);
+
+            group.position.set(side * 7.6, 0.4, zPos);
+            scene.add(group);
+            return group;
+        }
+
+        for (let z = -130; z < 20; z += 22) {
+            streetLights.push(createStreetLight(-1, z));
+            streetLights.push(createStreetLight(1, z));
+        }
+
+        // --- PEMBUATAN KARAKTER PEMAIN (Reporter Muda) ---
+        const player = new THREE.Group();
+
+        // Badan (Jaket biru cerah)
+        const torso = new THREE.Mesh(
+            new THREE.BoxGeometry(0.9, 1.1, 0.55),
+            new THREE.MeshStandardMaterial({ color: 0x0ea5e9 })
+        );
+        torso.position.y = 1.55;
+        player.add(torso);
+
+        // Ransel merah di punggung
+        const backpack = new THREE.Mesh(
+            new THREE.BoxGeometry(0.7, 0.75, 0.35),
+            new THREE.MeshStandardMaterial({ color: 0xf43f5e })
+        );
+        backpack.position.set(0, 1.55, 0.4);
+        player.add(backpack);
+
+        // Kepala
+        const head = new THREE.Mesh(
+            new THREE.BoxGeometry(0.7, 0.7, 0.7),
+            new THREE.MeshStandardMaterial({ color: 0xfed7aa })
+        );
+        head.position.y = 2.48;
+        player.add(head);
+
+        // Topi
+        const cap = new THREE.Mesh(
+            new THREE.BoxGeometry(0.74, 0.25, 0.78),
+            new THREE.MeshStandardMaterial({ color: 0xf59e0b })
+        );
+        cap.position.set(0, 2.85, -0.05);
+        player.add(cap);
+
+        // Kaki Kiri & Kanan
+        const legMat = new THREE.MeshStandardMaterial({ color: 0x1e293b });
+        const legL = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.95, 0.32), legMat);
+        legL.position.set(-0.22, 0.5, 0);
+        player.add(legL);
+
+        const legR = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.95, 0.32), legMat);
+        legR.position.set(0.22, 0.5, 0);
+        player.add(legR);
+
+        // Tangan Kiri & Kanan
+        const armMat = new THREE.MeshStandardMaterial({ color: 0x38bdf8 });
+        const armL = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.85, 0.25), armMat);
+        armL.position.set(-0.62, 1.55, 0);
+        player.add(armL);
+
+        const armR = new THREE.Mesh(new THREE.BoxGeometry(0.25, 0.85, 0.25), armMat);
+        armR.position.set(0.62, 1.55, 0);
+        player.add(armR);
+
+        scene.add(player);
+
+        // --- RINTANGAN (Barrier Jalan) ---
+        const obstacles = [];
+        function spawnObstacle() {
+            const laneChoice = Math.floor(Math.random() * 3) - 1; // -1, 0, 1
+            const group = new THREE.Group();
+
+            // Penghalang jalan warna oranye-putih
+            const base = new THREE.Mesh(
+                new THREE.BoxGeometry(2.2, 1.2, 0.6),
+                new THREE.MeshStandardMaterial({ color: 0xf97316 })
+            );
+            base.position.y = 0.6;
+            group.add(base);
+
+            const stripe = new THREE.Mesh(
+                new THREE.BoxGeometry(2.22, 0.28, 0.64),
+                new THREE.MeshBasicMaterial({ color: 0xffffff })
+            );
+            stripe.position.y = 0.85;
+            group.add(stripe);
+
+            group.position.set(laneChoice * LANE_WIDTH, 0, -110);
+            group.userData = { lane: laneChoice, hit: false };
+            scene.add(group);
+            obstacles.push(group);
+        }
+
+        let obstacleTimer = 0;
+
+        // --- KONTROL INPUT (Keyboard & Sentuh) ---
+        function moveLeft() {
+            if (gameState !== 'PLAYING') return;
+            if (lane > -1) {
+                lane--;
+                playSound('move');
+            }
+        }
+        function moveRight() {
+            if (gameState !== 'PLAYING') return;
+            if (lane < 1) {
+                lane++;
+                playSound('move');
+            }
+        }
+        function jump() {
+            if (gameState !== 'PLAYING') return;
+            if (!isJumping) {
+                isJumping = true;
+                velocityY = JUMP_POWER;
+                playSound('jump');
+            }
+        }
+
+        window.addEventListener('keydown', (e) => {
+            if (e.key === 'ArrowLeft' || e.key === 'a' || e.key === 'A') moveLeft();
+            if (e.key === 'ArrowRight' || e.key === 'd' || e.key === 'D') moveRight();
+            if (e.key === 'ArrowUp' || e.key === ' ' || e.key === 'w' || e.key === 'W') jump();
+        });
+
+        // Tombol Mobile
+        document.getElementById('btn-left').addEventListener('click', moveLeft);
+        document.getElementById('btn-right').addEventListener('click', moveRight);
+        document.getElementById('btn-jump').addEventListener('click', jump);
+
+        // Swipe gesture di layar sentuh
+        let touchStartX = 0;
+        let touchStartY = 0;
+        window.addEventListener('touchstart', e => {
+            touchStartX = e.touches[0].clientX;
+            touchStartY = e.touches[0].clientY;
+        }, { passive: true });
+        window.addEventListener('touchend', e => {
+            if (gameState !== 'PLAYING') return;
+            const dx = e.changedTouches[0].clientX - touchStartX;
+            const dy = e.changedTouches[0].clientY - touchStartY;
+            if (Math.abs(dx) > Math.abs(dy) && Math.abs(dx) > 30) {
+                if (dx > 0) moveRight();
+                else moveLeft();
+            } else if (dy < -30) {
+                jump();
+            }
+        }, { passive: true });
+
+        // --- FUNGSI UI & KUIS ---
+        const hud = document.getElementById('hud');
+        const startScreen = document.getElementById('start-screen');
+        const endScreen = document.getElementById('end-screen');
+        const quizModal = document.getElementById('quiz-modal');
+        const mobileControls = document.getElementById('mobile-controls');
+        const scoreDisplay = document.getElementById('score-display');
+        const questionProgress = document.getElementById('question-progress');
+        const quizProgressBar = document.getElementById('quiz-progress-bar');
+
+        function updateHearts() {
+            for (let i = 1; i <= 3; i++) {
+                const el = document.getElementById(`heart-${i}`);
+                if (i <= lives) {
+                    el.classList.remove('heart-lost');
+                } else {
+                    el.classList.add('heart-lost');
+                }
+            }
+        }
+
+        function updateHUD() {
+            scoreDisplay.textContent = score;
+            questionProgress.textContent = `${currentQuestionIndex}/5`;
+            updateHearts();
+        }
+
+        function loseLife() {
+            lives--;
+            updateHearts();
+            // Efek kamera bergetar singkat
+            camera.position.x = (Math.random() - 0.5) * 0.8;
+            if (lives <= 0) {
+                finishGame(false);
+            }
+        }
+
+        function startGame() {
+            initAudio();
+            gameState = 'PLAYING';
+            score = 0;
+            lives = 3;
+            currentQuestionIndex = 0;
+            distanceToNextQuiz = 0;
+            lane = 0;
+            playerY = 0;
+            velocityY = 0;
+            isJumping = false;
+
+            // Bersihkan rintangan lama
+            obstacles.forEach(o => scene.remove(o));
+            obstacles.length = 0;
+
+            updateHUD();
+            startScreen.classList.add('hidden');
+            endScreen.classList.add('hidden');
+            quizModal.classList.add('hidden');
+            hud.classList.remove('hidden');
+            mobileControls.classList.remove('hidden');
+        }
+
+        function showQuiz() {
+            gameState = 'QUIZ';
+            mobileControls.classList.add('hidden');
+            const qData = quizBank[currentQuestionIndex];
+            document.getElementById('modal-q-num').textContent = currentQuestionIndex + 1;
+            document.getElementById('quiz-question').textContent = qData.question;
+
+            const optionsContainer = document.getElementById('quiz-options');
+            optionsContainer.innerHTML = '';
+            const feedback = document.getElementById('quiz-feedback');
+            feedback.classList.add('hidden');
+
+            qData.options.forEach((opt, idx) => {
+                const btn = document.createElement('button');
+                btn.className = "w-full text-left px-4 py-3 rounded-xl bg-slate-800 hover:bg-slate-700 border border-white/15 text-white text-sm sm:text-base font-medium transition cursor-pointer";
+                btn.textContent = `${String.fromCharCode(65 + idx)}. ${opt}`;
+                btn.onclick = () => handleAnswer(idx, btn);
+                optionsContainer.appendChild(btn);
+            });
+
+            quizModal.classList.remove('hidden');
+        }
+
+        function handleAnswer(selectedIndex, btnEl) {
+            const qData = quizBank[currentQuestionIndex];
+            const buttons = document.querySelectorAll('#quiz-options button');
+            buttons.forEach(b => b.disabled = true);
+
+            const feedback = document.getElementById('quiz-feedback');
+            feedback.classList.remove('hidden');
+
+            if (selectedIndex === qData.correct) {
+                btnEl.classList.remove('bg-slate-800');
+                btnEl.classList.add('bg-emerald-600', 'border-emerald-300');
+                feedback.className = "mt-4 p-3 rounded-xl text-sm font-semibold text-center bg-emerald-500/20 text-emerald-300 border border-emerald-500/40";
+                feedback.textContent = qData.explanation;
+                score += 20;
+                playSound('correct');
+            } else {
+                btnEl.classList.remove('bg-slate-800');
+                btnEl.classList.add('bg-rose-600', 'border-rose-300');
+                buttons[qData.correct].classList.remove('bg-slate-800');
+                buttons[qData.correct].classList.add('bg-emerald-600/60', 'border-emerald-400');
+                feedback.className = "mt-4 p-3 rounded-xl text-sm font-semibold text-center bg-rose-500/20 text-rose-300 border border-rose-500/40";
+                feedback.textContent = "Kurang tepat! 1 nyawa berkurang.";
+                playSound('wrong');
+                lives--;
+            }
+
+            currentQuestionIndex++;
+            updateHUD();
+
+            setTimeout(() => {
+                quizModal.classList.add('hidden');
+                if (lives <= 0) {
+                    finishGame(false);
+                } else if (currentQuestionIndex >= quizBank.length) {
+                    finishGame(score === 100);
+                } else {
+                    distanceToNextQuiz = 0;
+                    gameState = 'PLAYING';
+                    mobileControls.classList.remove('hidden');
+                }
+            }, 1800);
+        }
+
+        function finishGame(isPerfectWin) {
+            gameState = isPerfectWin ? 'WIN' : 'GAMEOVER';
+            hud.classList.add('hidden');
+            mobileControls.classList.add('hidden');
+            endScreen.classList.remove('hidden');
+
+            document.getElementById('end-score').textContent = score;
+            document.getElementById('end-lives').textContent = Math.max(0, lives);
+
+            if (score === 100) {
+                playSound('win');
+                document.getElementById('end-emoji').textContent = "🏆";
+                document.getElementById('end-title').textContent = "LUAR BIASA!";
+                document.getElementById('end-subtitle').textContent = "Kamu berhasil menjawab semua 5 soal Teks Berita dengan Nilai 100!";
+            } else if (lives <= 0) {
+                document.getElementById('end-emoji').textContent = "💔";
+                document.getElementById('end-title').textContent = "Nyawa Habis!";
+                document.getElementById('end-subtitle').textContent = "Jangan menyerah, pelajari lagi materi Teks Berita dan coba lagi!";
+            } else {
+                playSound('win');
+                document.getElementById('end-emoji').textContent = "🎉";
+                document.getElementById('end-title').textContent = "Selesai!";
+                document.getElementById('end-subtitle').textContent = "Bagus sekali! Ayo ulangi untuk mendapatkan nilai sempurna 100.";
+            }
+        }
+
+        document.getElementById('btn-start').addEventListener('click', startGame);
+        document.getElementById('btn-restart').addEventListener('click', startGame);
+
+        // --- RESPONSIF UKURAN LAYAR ---
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+
+        // --- LOOP ANIMASI UTAMA ---
+        function animate() {
+            requestAnimationFrame(animate);
+
+            // Animasi lingkungan tetap berjalan pelan di layar awal agar hidup
+            const activeSpeed = (gameState === 'PLAYING') ? gameSpeed : (gameState === 'START' ? 0.25 : 0);
+
+            // Gerakkan marka jalan
+            roadLines.forEach(line => {
+                line.position.z += activeSpeed;
+                if (line.position.z > 20) line.position.z -= 140;
+            });
+
+            // Gerakkan gedung kota
+            buildings.forEach(b => {
+                b.position.z += activeSpeed;
+                if (b.position.z > 25) b.position.z -= 170;
+            });
+
+            // Gerakkan lampu jalan
+            streetLights.forEach(l => {
+                l.position.z += activeSpeed;
+                if (l.position.z > 20) l.position.z -= 154;
+            });
+
+            if (gameState === 'PLAYING') {
+                // Pergerakan mulus antar jalur
+                const targetX = lane * LANE_WIDTH;
+                player.position.x += (targetX - player.position.x) * 0.22;
+
+                // Fisika lompat
+                if (isJumping) {
+                    playerY += velocityY;
+                    velocityY += GRAVITY;
+                    if (playerY <= 0) {
+                        playerY = 0;
+                        isJumping = false;
+                        velocityY = 0;
+                    }
+                }
+                player.position.y = playerY;
+
+                // Animasi kaki dan tangan berlari
+                runCycle += 0.28;
+                if (!isJumping) {
+                    legL.rotation.x = Math.sin(runCycle) * 0.8;
+                    legR.rotation.x = -Math.sin(runCycle) * 0.8;
+                    armL.rotation.x = -Math.sin(runCycle) * 0.8;
+                    armR.rotation.x = Math.sin(runCycle) * 0.8;
+                } else {
+                    legL.rotation.x = 0.5;
+                    legR.rotation.x = -0.3;
+                }
+
+                // Kamera sedikit mengikuti posisi X pemain
+                camera.position.x += (player.position.x * 0.35 - camera.position.x) * 0.1;
+
+                // Spawn rintangan secara berkala
+                obstacleTimer += activeSpeed;
+                if (obstacleTimer > 28) {
+                    obstacleTimer = 0;
+                    if (distanceToNextQuiz < QUIZ_INTERVAL - 35) {
+                        spawnObstacle();
+                    }
+                }
+
+                // Update rintangan & cek tabrakan
+                for (let i = obstacles.length - 1; i >= 0; i--) {
+                    const obs = obstacles[i];
+                    obs.position.z += activeSpeed;
+
+                    // Deteksi tabrakan dengan pemain
+                    if (!obs.userData.hit &&
+                        Math.abs(obs.position.z - player.position.z) < 0.9 &&
+                        Math.abs(obs.position.x - player.position.x) < 1.3 &&
+                        playerY < 1.1) {
+                        obs.userData.hit = true;
+                        playSound('hit');
+                        loseLife();
+                        scene.remove(obs);
+                        obstacles.splice(i, 1);
+                        continue;
+                    }
+
+                    if (obs.position.z > 15) {
+                        scene.remove(obs);
+                        obstacles.splice(i, 1);
+                    }
+                }
+
+                // Progres menuju Pos Berita (Kuis)
+                distanceToNextQuiz += activeSpeed;
+                const percent = Math.min(100, (distanceToNextQuiz / QUIZ_INTERVAL) * 100);
+                quizProgressBar.style.width = `${percent}%`;
+
+                if (distanceToNextQuiz >= QUIZ_INTERVAL && currentQuestionIndex < quizBank.length) {
+                    showQuiz();
+                }
+            }
+
+            renderer.render(scene, camera);
+        }
+
+        window.onload = function() {
+            animate();
+        };
+    </script>
+</body>
+</html>
